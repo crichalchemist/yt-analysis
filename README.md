@@ -4,7 +4,7 @@ A Claude Code plugin that studies a YouTube channel you admire. It picks the cha
 
 It runs on your own Claude login. You don't need an API key.
 
-**Status:** version 2 is being built in three steps. Step 1, below, is done. Comparing strong with weak videos (step 2) and turning that into a playbook for your own channel (step 3) are next.
+**Status:** version 2 is being built in three steps. Step 1, below, works and has been tried on two real channels. Comparing strong with weak videos (step 2) and turning that into a playbook for your own channel (step 3) are next.
 
 ## What it does today
 
@@ -18,7 +18,7 @@ You see the account, the number of requests and the download notice before anyth
 ## Before you use it
 
 - **Downloads:** counting cuts needs a small, silent copy of each video. The plugin deletes each copy after measuring it. YouTube's terms don't allow downloads without permission, so the plugin asks first. You can choose YouTube's progress-bar images instead, without cut counts.
-- **Cost:** a full run is 60 to 70 Claude requests of about 18,000 tokens each. They count toward your plan's limits.
+- **Cost:** a full run is 60 to 70 Claude requests, which count toward your plan's limits. In testing, labeling 90 videos used about 1% of a Max plan's weekly limit.
 - **Captions:** videos without captions in their own language are skipped and counted.
 - **Mac only** for now.
 
