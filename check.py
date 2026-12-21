@@ -23,23 +23,24 @@ def check() -> dict:
             "what": "yt-dlp can't use its JavaScript helper, so some YouTube videos won't download",
             "fix": _helper_fix(paths["yt-dlp"]),
         })
-    accounts = []
+    usable = []
     if paths["claude"]:
-        accounts = _accounts()
-        if not accounts:
+        usable = accounts()
+        if not usable:
             problems.append({"what": "Claude Code isn't signed in", "fix": "claude auth login"})
     else:
         problems.append({"what": "Claude Code isn't installed", "fix": f"Install it from {CLAUDE_GUIDE}"})
-    return {"ok": not problems, "problems": problems, "accounts": accounts}
+    return {"ok": not problems, "problems": problems, "accounts": usable}
 
 
-def _accounts() -> list[dict]:
+def accounts() -> list[dict]:
     """List every usable account, starting with the one Claude Code would pick by itself."""
-    accounts = []
+    usable = []
     if os.environ.get("ANTHROPIC_API_KEY"):
-        accounts.append({"billing": "api-key", "name": "the API key in ANTHROPIC_API_KEY"})
+        usable.append({"billing": "api-key", "name": "the API key in ANTHROPIC_API_KEY"})
     env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
-    done = subprocess.run(["claude", "auth", "status"], env=env, timeout=60, capture_output=True, encoding="utf-8")
+    done = subprocess.run(["claude", "auth", "status"], env=env, stdin=subprocess.DEVNULL, timeout=60,
+                          capture_output=True, encoding="utf-8")
     try:
         status = json.loads(done.stdout)
     except ValueError:
@@ -47,14 +48,14 @@ def _accounts() -> list[dict]:
     # The status also holds the person's email and organization. Read only these fields.
     if status.get("loggedIn") and status.get("authMethod") == "claude.ai":
         plan = (status.get("subscriptionType") or "").title()
-        accounts.append({"billing": "subscription", "name": " ".join(f"your Claude {plan} plan".split())})
-    return accounts
+        usable.append({"billing": "subscription", "name": " ".join(f"your Claude {plan} plan".split())})
+    return usable
 
 
 def _helper_works() -> bool:
     """yt-dlp reports its helper before complaining that it was given no video, so this contacts nobody."""
-    done = subprocess.run(["yt-dlp", "--ignore-config", "-v"], timeout=120, capture_output=True, encoding="utf-8",
-                          errors="replace")
+    done = subprocess.run(["yt-dlp", "--ignore-config", "-v"], stdin=subprocess.DEVNULL, timeout=120,
+                          capture_output=True, encoding="utf-8", errors="replace")
     libraries = re.search(r"Optional libraries: (.*)", done.stderr)
     runtimes = re.search(r"JS runtimes: (.*)", done.stderr)
     return bool(libraries and "yt_dlp_ejs" in libraries[1] and runtimes and runtimes[1].strip() != "none")

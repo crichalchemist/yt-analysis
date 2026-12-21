@@ -146,6 +146,8 @@ def _yt_dlp(args: list[str], timeout: int, browser: str | None = None, cwd: Path
     try:
         done = subprocess.run(
             command + args, cwd=cwd, timeout=timeout, capture_output=True, encoding="utf-8", errors="replace",
+            stdin=subprocess.DEVNULL,  # never wait for someone to type
+            start_new_session=True,  # let a video in progress finish after Ctrl-C
         )
     except subprocess.TimeoutExpired as error:
         raise FetchError(f"YouTube took longer than {timeout} seconds to answer") from error

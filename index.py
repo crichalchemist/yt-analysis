@@ -100,6 +100,14 @@ def has_label(conn: sqlite3.Connection, video_id: str, input_hash: str) -> bool:
     return found.fetchone() is not None
 
 
+def labeled_ids(conn: sqlite3.Connection) -> set[str]:
+    return ids_in_state(conn, "labeled")
+
+
+def ids_in_state(conn: sqlite3.Connection, state: str) -> set[str]:
+    return {row[0] for row in conn.execute("SELECT id FROM videos WHERE state = ?", (state,))}
+
+
 def summary(conn: sqlite3.Connection) -> dict:
     def middle(column: str, where: str) -> float | None:
         rows = conn.execute(f"SELECT {column} FROM videos WHERE {column} IS NOT NULL AND {where}").fetchall()

@@ -45,6 +45,7 @@ def ask(content: list[dict], schema: dict, system: str, billing: str) -> Reply:
     try:
         done = subprocess.run(
             command, input=message, env=env, timeout=TIMEOUT, capture_output=True, encoding="utf-8", errors="replace",
+            start_new_session=True,  # Ctrl-C would otherwise kill a request that's already being billed
         )
     except subprocess.TimeoutExpired as error:
         raise RequestError(f"Claude took longer than {TIMEOUT} seconds to answer") from error

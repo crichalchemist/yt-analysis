@@ -62,6 +62,7 @@ def claude(args: list[str], cwd: Path, env: dict, stdin: str) -> tuple[int, str,
                 "secrets_seen": sorted(k for k in env if k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")),
             }) + "\n")
         number = len((data / "claude.log").read_text().splitlines())
+    time.sleep(float(_text(data / "claude_seconds.txt") or 0))
     source = _text(data / "key_source.txt") or ("ANTHROPIC_API_KEY" if key else "none")
     events = [{"type": "system", "subtype": "init", "apiKeySource": source, "model": "claude-sonnet-5-5"}]
     limits = data / "limits.json"
@@ -81,6 +82,15 @@ def claude(args: list[str], cwd: Path, env: dict, stdin: str) -> tuple[int, str,
         result["structured_output"] = {name: everything[name] for name in schema["properties"]}
     events.append(result)
     return 0, _lines(events), ""
+
+
+def ffmpeg(args: list[str], cwd: Path, env: dict, stdin: str) -> tuple[int, str, str]:
+    """Reports two scene changes, and writes empty pictures. Only run tests use it; test_watch uses the real one."""
+    if "metadata=print" in " ".join(args):
+        return 0, "frame:0 pts:3 pts_time:3\nframe:1 pts:5 pts_time:5.5\n", ""
+    for number in range(1, int(args[args.index("-frames:v") + 1]) + 1):
+        (cwd / args[-1].replace("%d", str(number))).write_bytes(b"\xff\xd8\xff\xe0")
+    return 0, "", ""
 
 
 def _lines(events: list[dict]) -> str:

@@ -112,6 +112,6 @@ def _label(seconds: float, start: float, columns: int) -> str:
 def _ffmpeg(args: list[str], cwd: Path | None = None) -> str:
     done = subprocess.run(
         ["ffmpeg", "-nostdin", "-v", "error"] + args, cwd=cwd, check=True, timeout=300,
-        capture_output=True, encoding="utf-8", errors="replace",
+        capture_output=True, encoding="utf-8", errors="replace", start_new_session=True,
     )
     return done.stdout

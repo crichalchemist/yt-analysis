@@ -56,6 +56,9 @@ def answers(**changes) -> str:
 class FakeWorld:
     """Puts the fakes first on PATH and gives them files to answer from."""
 
+    def __init__(self, fake_ffmpeg: bool = False) -> None:
+        self.fake_ffmpeg = fake_ffmpeg
+
     def __enter__(self) -> FakeWorld:
         self.root = Path(tempfile.mkdtemp(prefix="fake world "))
         self.data = self.root / "data"
@@ -68,9 +71,12 @@ class FakeWorld:
         self._env.start()
         self._run = mock.patch("subprocess.run", _run)
         self._run.start()
+        if self.fake_ffmpeg:
+            IN_PROCESS["ffmpeg"] = fakes.ffmpeg
         return self
 
     def __exit__(self, *_) -> None:
+        IN_PROCESS.pop("ffmpeg", None)
         self._run.stop()
         self._env.stop()
         shutil.rmtree(self.root)
