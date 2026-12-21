@@ -5,78 +5,53 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```bash
-# Install dependencies
-pip install -r requirements.txt
+# All tests (about 20 seconds; needs ffmpeg). Use the stock Python: it's the oldest one supported.
+/usr/bin/python3 -m unittest discover -s tests -t .
 
-# Run full pipeline (CLI)
-export ANTHROPIC_API_KEY="your_key"
-python main.py "https://www.youtube.com/@channelname" ./output --min-views 100000
+# One file, one test
+/usr/bin/python3 -m unittest tests.test_choose
+/usr/bin/python3 -m unittest tests.test_run.Running.test_one_bad_video_does_not_stop_the_run
 
-# Run MCP server (for Claude Desktop)
-python mcp_server.py
+# Check the plugin files
+claude plugin validate .
 
-# Direct module use (resumable — each step only processes what's missing)
-python -c "from acquire import pull_channel; pull_channel('URL', './output')"
-python -c "from extract import extract_all; ..."
-python -c "from synthesize import build_constitution; ..."
-
-# Query the corpus directly
-python -c "import duckdb; conn = duckdb.connect('output/corpus.db'); print(conn.execute('SELECT * FROM videos LIMIT 5').fetchall())"
+# Try the skill on fresh agents with fake tools. Uses your Claude plan; read the output yourself.
+/usr/bin/python3 tests/skill_scenarios.py --with-skill --times 1 plain
 ```
 
-There is no test suite. No linter config. Python 3.11+ required.
+There is no linter and nothing to install: the code uses only Python's standard library (3.9 or later).
 
-## Architecture
+## How it fits together
 
-The codebase is a linear pipeline with two runtime modes (CLI via `main.py`, MCP server via `mcp_server.py`):
+`main.py` runs each stage. Outside programs (`yt-dlp`, `ffmpeg`, `claude`) run as subprocesses.
 
 ```
-acquire.py     → pull_channel() uses yt-dlp subprocess, writes YYYYMMDD_VIDEOID/ dirs
-                  _detect_blocked() checks stderr for paywall/members-only patterns;
-                  retries with --cookies-from-browser chrome on match
-                  build_record() reads *.info.json + *.en.vtt → Dict
-                  if no VTT: download_audio() + transcribe_with_whisper() (deferred import)
-
-index.py       → DuckDB single table: videos(id, title, date, views, duration_seconds,
-                  transcript, thumbnail_path, channel_url, features_json)
-                  features_json starts NULL, updated by extract stage
-
-extract.py     → Per-video: calls claude-sonnet-4-5-20250929 with transcript + optional
-                  base64-encoded thumbnail → structured JSON stored in features_json
-                  get_records_without_features() makes extraction idempotent/resumable
-                  Failures written to retry_queue.jsonl; process_retry_queue() runs after
-                  main loop and rewrites queue with only unrecovered entries
-
-synthesize.py  → Aggregates all features_json from top-performers (>= min_views),
-                  sends to Claude in one batch prompt → constitution.md + constitution_raw.json
+scan:  acquire.list_channel → choose.make_plan → index.save_scan
+run:   acquire.fetch_info, fetch_captions → watch.watch → extract.label → index.save_label
+                                                               └ ask_claude.ask → `claude -p`
 ```
 
-### Key design decisions
+- `check.py` reports missing tools and which accounts could be billed.
+- `checklist.json` holds the 26 questions. Changing any wording makes every saved label out of date.
+- `skills/analyze/SKILL.md` tells Claude how to drive the commands.
+- Results go in `yt-analysis/<handle>/`: `channel.db` (SQLite) and `videos/<id>/`.
 
-- **features_json stored as TEXT in DuckDB** — features schema is deliberately flexible (visual fields only present when thumbnail available), so JSON blob avoids schema migrations when the extraction prompt changes.
-- **Transcript truncated to 6000 chars** in `extract.py:118` — balances API cost vs. coverage. Constitution synthesis is untruncated.
-- **Visual analysis auto-degrades** — if thumbnail path missing or encode fails, falls back to text-only prompt silently.
-- **Whisper import is deferred** — `import whisper` lives inside `transcribe_with_whisper()`, not at module top. This keeps `acquire.py` importable on systems without PyTorch, preventing MCP server startup failures.
-- **MCP server is synchronous wrappers** around the same module functions; `mcp_server.py` does not add business logic.
+The design is in `docs/superpowers/specs/`. It has three steps; only step 1 is built.
 
-### Model in use
+## Rules that aren't obvious from the code
 
-`claude-sonnet-4-5-20250929` is hardcoded in both `extract.py:172` and `synthesize.py:103`. Update both when upgrading.
+- **Never send performance to Claude.** Labeling requests must not include views, likes, or whether a video is strong or weak. That would sway the answers the comparison depends on.
+- **Billing is always a choice.** An API key in the environment outranks the subscription login without saying so. That's why `--billing` has no default and `ask_claude.py` strips the key.
+- **Go by `is_error`, not `subtype`.** `claude -p` says `"subtype": "success"` even when the sign-in failed.
+- **Don't use `claude --bare`.** It ignores the subscription login.
+- **`claude auth status` prints the person's email and organization.** Read only the fields `check.py` already reads.
+- **Links inside `info.json` expire after about 6 hours.** Call `fetch_info` again before downloading.
+- **Listing dates are rounded, to the year for older videos.** Compare videos by position, not date.
+- **ffmpeg's `fps` filter needs `round=up`.** Its default shows each frame up to half a step later than its label says.
+- **Video copies are always deleted**, in a `finally` block and again when a run starts.
+- **Only the main thread uses the database.**
+- **Skill changes need a failing try first.** Run `tests/skill_scenarios.py` without the change, then with it.
 
-## Environment
+## Tests
 
-```bash
-ANTHROPIC_API_KEY   # required for extraction and synthesis stages
-```
-
-Output directory layout (generated at runtime, gitignored):
-```
-output/
-  corpus.db              # DuckDB database
-  features.jsonl         # append-only extraction log
-  retry_queue.jsonl      # videos pending retry (absent when queue is clear)
-  constitution.md        # synthesized pattern analysis
-  constitution_raw.json  # raw features used for synthesis
-  errors.log             # WARNING+ level logs
-  YYYYMMDD_VIDEOID/      # per-video raw files from yt-dlp
-```
+`tests/support.py` replaces `yt-dlp` and `claude` with fakes that answer from files and log every call. `tests/fakes/` holds the fakes, both as functions (fast) and as real programs. `.gitignore` ignores `*.vtt`, `*.jpg` and `*.webp`, so tests create those files as they run.

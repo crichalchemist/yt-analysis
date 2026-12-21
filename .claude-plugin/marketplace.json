@@ -1,0 +1,6 @@
+{
+  "name": "yt-analysis",
+  "owner": { "name": "crichalchemist" },
+  "description": "The yt-analysis plugin: study a YouTube channel on your own Claude login.",
+  "plugins": [{ "name": "yt-analysis", "source": "./" }]
+}

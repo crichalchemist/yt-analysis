@@ -1,9 +1,9 @@
 {
   "name": "yt-analysis",
-  "version": "1.0.0",
-  "description": "Analyze YouTube channel catalogs: pull transcripts, extract structured features with Claude, synthesize a content constitution.",
-  "author": "crichalchemist",
+  "version": "2.0.0",
+  "description": "Study a YouTube channel on your own Claude login: pick its strong and weak videos, watch them, and label how they're made.",
+  "author": { "name": "crichalchemist" },
   "repository": "https://github.com/crichalchemist/yt-analysis",
   "license": "MIT",
-  "keywords": ["youtube", "transcript", "analysis", "content-strategy", "claude"]
+  "keywords": ["youtube", "channel-analysis", "video", "content-strategy", "claude"]
 }

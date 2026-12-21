@@ -1,154 +1,47 @@
-# YouTube Channel Corpus Analyzer
+# yt-analysis
 
-A Python tool that analyzes entire YouTube channel catalogs by extracting transcripts, metadata, and running structured analysis via the Anthropic API to generate pattern-based constitution documents.
+A Claude Code plugin that studies a YouTube channel you admire. It picks the channel's strong and weak videos, watches them, and labels how each one is made: how it opens, what's said, what's on screen, and how fast it's cut.
 
-## Features
+It runs on your own Claude login. You don't need an API key.
 
-- **Data Acquisition**: Pull complete channel video catalogs with transcripts using yt-dlp
-- **Whisper Fallback**: Automatic audio transcription via OpenAI Whisper when VTT captions are unavailable
-- **Block Detection**: Detects monetized/members-only videos and retries with browser cookies automatically
-- **Corpus Indexing**: Store and query video data using DuckDB
-- **Feature Extraction**: Analyze transcripts using Claude to extract structured patterns
-- **Visual Analysis**: Analyze thumbnails for body language, facial expressions, and visual hooks
-- **Retry Queue**: Failed extractions are queued and retried automatically on subsequent runs
-- **Constitution Synthesis**: Generate comprehensive markdown reports of channel patterns
-- **MCP Integration**: Use as an MCP server in Claude Desktop for interactive analysis
-- **Claude Code Plugin**: `/analyze` slash command and autopilot skill for one-command analysis
+**Status:** version 2 is being built in three steps. Step 1, below, is done. Comparing strong with weak videos (step 2) and turning that into a playbook for your own channel (step 3) are next.
 
-## Requirements
+## What it does today
 
-- Python 3.11+
-- yt-dlp
-- ffmpeg (required for Whisper audio extraction)
-- Anthropic API key
+1. **Scans** the channel's newest 300 regular videos in one request. Shorts and livestreams aren't included.
+2. **Chooses** up to 30 strong and 30 weak videos. Each one is judged against the 20 posted closest to it, so an old video doesn't win just by being old. Channels with fewer than 40 eligible videos get up to 30 recent ones instead, with no strong or weak groups.
+3. **Watches** each one: counts scene changes in a small temporary copy, and makes sheets of frames.
+4. **Labels** each one with 26 yes/no questions. Every yes about speech needs a quote that's really in the captions.
 
-## Installation
+You see the account, the number of requests and the download notice before anything is billed. You can stop at any time and run it again to pick up where it left off.
 
-See [INSTALL.md](INSTALL.md) for full instructions covering Claude Code (plugin) and Claude Desktop (MCP server).
+## Before you use it
 
-**Quick install:**
-```bash
-git clone https://github.com/crichalchemist/yt-analysis.git
-cd yt-analysis
-pip install -r requirements.txt
-export ANTHROPIC_API_KEY="sk-ant-..."
-```
+- **Downloads:** counting cuts needs a small, silent copy of each video. The plugin deletes each copy after measuring it. YouTube's terms don't allow downloads without permission, so the plugin asks first. You can choose YouTube's progress-bar images instead, without cut counts.
+- **Cost:** a full run is 60 to 70 Claude requests of about 18,000 tokens each. They count toward your plan's limits.
+- **Captions:** videos without captions in their own language are skipped and counted.
+- **Mac only** for now.
 
-## Usage
+## Install and use
 
-### Claude Code (plugin)
+Install yt-dlp and ffmpeg first ([INSTALL.md](INSTALL.md) has the commands). Then, in Claude Code:
 
 ```
-/analyze https://www.youtube.com/@channelname ./output --min-views 100000
+/plugin install yt-analysis --marketplace crichalchemist/yt-analysis
+/yt-analysis:analyze @channel
 ```
 
-Or invoke the autopilot skill directly:
-```
-Use the yt-analysis skill to analyze https://www.youtube.com/@channelname
-```
-
-### CLI
+You can also run it from a terminal:
 
 ```bash
-python main.py "https://www.youtube.com/@channelname" ./output --min-views 100000
+python3 main.py check
+python3 main.py scan @channel
+python3 main.py run yt-analysis/channel --billing subscription --frames copies
+python3 main.py status yt-analysis/channel
 ```
 
-### MCP Server (Claude Desktop)
-
-Configure `claude_desktop_config.json` (see [INSTALL.md](INSTALL.md) Section B), then use the MCP tools:
-- `pull_and_index` — pull channel and create database
-- `run_extraction` — extract features from videos
-- `generate_constitution` — create constitution markdown
-- `query_corpus` — run SQL queries on the corpus
-
-## Output Files
-
-```
-output/
-  corpus.db              # DuckDB database
-  features.jsonl         # append-only extraction log
-  retry_queue.jsonl      # videos pending retry (removed when all recovered)
-  constitution.md        # synthesized pattern analysis
-  constitution_raw.json  # raw features used for synthesis
-  errors.log             # WARNING+ level logs
-  YYYYMMDD_VIDEOID/      # per-video raw files from yt-dlp
-```
-
-## Architecture
-
-### Pipeline
-
-```
-acquire.py   → pull_channel(): yt-dlp subprocess, block detection + cookie retry
-               build_record(): *.info.json + *.en.vtt → Dict
-                               falls back to Whisper audio transcription if no VTT
-
-index.py     → DuckDB single table: videos(id, title, date, views, duration_seconds,
-               transcript, thumbnail_path, channel_url, features_json)
-
-extract.py   → Per-video: Claude with transcript + optional base64 thumbnail
-               → structured JSON stored in features_json
-               Failed videos → retry_queue.jsonl, retried at end of each run
-
-synthesize.py → Top-performers (>= min_views) → constitution.md + constitution_raw.json
-```
-
-### Extracted Features
-
-**Text analysis (from transcript):**
-- `hook_type`: question, stat, story, contrast, or void
-- `hook_text`: first two sentences of transcript
-- `structure`: array of section labels
-- `cta_present`: boolean
-- `emotional_arc`: flat, rise, fall, or rise-fall
-- `key_claims`: list of 3–5 main claims
-- `topic_category`: primary topic
-- `estimated_retention_signal`: low, medium, or high
-
-**Visual analysis (from thumbnail, when available):**
-- `visual_hook_elements`, `body_language`, `visual_context`, `thumbnail_effectiveness`
-
-Visual analysis auto-degrades to text-only if thumbnail is missing or unreadable.
-
-### Database Schema
-
-```sql
-CREATE TABLE videos (
-    id TEXT PRIMARY KEY,
-    title TEXT,
-    date TEXT,
-    views INTEGER,
-    duration_seconds INTEGER,
-    transcript TEXT,
-    thumbnail_path TEXT,
-    channel_url TEXT,
-    features_json TEXT
-)
-```
-
-### Constitution Sections
-
-1. Hook Pattern Index
-2. Structural Templates
-3. Topic-Performance Matrix
-4. Anomalies (high-performers that break patterns)
-5. High-Signal Phrasing Patterns
-6. Null Hypotheses (frequent patterns with no view correlation)
-
-## Cost Estimates
-
-For a typical channel with ~170 videos:
-- **Text-only**: ~1.04M input tokens, ~173K output tokens
-- **With visual analysis**: ~1.2M input tokens, ~260K output tokens
-- Synthesis: ~50K input + 4K output
-- **Estimated: $8–12 USD** using Claude Sonnet with visual analysis
-
-Consider Anthropic's batch API for 50% cost reduction on large channels.
-
-## Troubleshooting
-
-See [INSTALL.md](INSTALL.md) for troubleshooting Whisper, cookie retry, retry queue, and MCP configuration.
+Results are saved in `yt-analysis/<channel>/`, in the folder you ran it from.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT
