@@ -1,0 +1,4 @@
+#!/usr/bin/python3
+from fakes import as_program, yt_dlp
+
+as_program(yt_dlp)
