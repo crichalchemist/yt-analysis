@@ -15,7 +15,7 @@ from tests.fakes import fakes
 
 FAKES = Path(__file__).parent / "fakes"
 REAL_RUN = subprocess.run
-IN_PROCESS = {"yt-dlp": fakes.yt_dlp}
+IN_PROCESS = {"yt-dlp": fakes.yt_dlp, "claude": fakes.claude}
 CAPTIONS = """WEBVTT
 Kind: captions
 Language: en

@@ -46,6 +46,50 @@ def yt_dlp(args: list[str], cwd: Path, env: dict, stdin: str) -> tuple[int, str,
     return 2, "", (debug.read_text() if debug.exists() else "") + "yt-dlp: error: You must provide at least one URL.\n"
 
 
+def claude(args: list[str], cwd: Path, env: dict, stdin: str) -> tuple[int, str, str]:
+    data = Path(env["FAKE_DIR"])
+    key = env.get("ANTHROPIC_API_KEY")
+    if args[:2] == ["auth", "status"]:
+        auth = json.loads((data / "auth.json").read_text())
+        if key:
+            auth.update(loggedIn=True, authMethod="api_key", apiKeySource="ANTHROPIC_API_KEY", subscriptionType=None)
+        return (0 if auth["loggedIn"] else 1), json.dumps(auth), ""
+    schema = json.loads(args[args.index("--json-schema") + 1])
+    with LOCK:
+        with open(data / "claude.log", "a") as log:
+            log.write(json.dumps({
+                "args": args, "input": json.loads(stdin), "fields": list(schema["properties"]),
+                "secrets_seen": sorted(k for k in env if k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")),
+            }) + "\n")
+        number = len((data / "claude.log").read_text().splitlines())
+    source = _text(data / "key_source.txt") or ("ANTHROPIC_API_KEY" if key else "none")
+    events = [{"type": "system", "subtype": "init", "apiKeySource": source, "model": "claude-sonnet-5-5"}]
+    limits = data / "limits.json"
+    if limits.exists():
+        windows = {name: {"utilization": used, "status": "allowed"} for name, used in json.loads(limits.read_text()).items()}
+        events.append({"type": "rate_limit_event", "rate_limit_info": {"status": "allowed", "unifiedWindows": windows}})
+    result = {"type": "result", "subtype": "success", "is_error": False, "api_error_status": None, "result": ""}
+    fail_from = _text(data / "fail_from.txt")
+    if fail_from and number >= int(fail_from):
+        failure = json.loads((data / "failure.json").read_text())
+        events.append({**result, "is_error": True, **failure})
+        return 1, _lines(events), ""
+    answers = data / "answers.json"
+    if answers.exists():
+        everything = json.loads(answers.read_text())
+        result["structured_output"] = {name: everything[name] for name in schema["properties"]}
+    events.append(result)
+    return 0, _lines(events), ""
+
+
+def _lines(events: list[dict]) -> str:
+    return "".join(json.dumps(event) + "\n" for event in events)
+
+
+def _text(path: Path) -> str:
+    return path.read_text().strip() if path.exists() else ""
+
+
 def _words(path: Path) -> list[str]:
     return path.read_text().split() if path.exists() else []
 
