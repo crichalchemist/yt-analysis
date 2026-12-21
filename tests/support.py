@@ -113,7 +113,7 @@ class FakeWorld:
             "formats": [
                 {"format_id": "sb1", "format_note": "storyboard", "fps": 0.2, "columns": 5, "rows": 5,
                  "fragments": [{"url": picture.as_uri()}] * 5},
-                {"format_id": "602", "height": 128, "vcodec": "vp09", "acodec": "none"},
+                {"format_id": "602", "width": 256, "height": 144, "vcodec": "vp09", "acodec": "none"},
             ],
         }
         info.update(changes)

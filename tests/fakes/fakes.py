@@ -40,6 +40,8 @@ def yt_dlp(args: list[str], cwd: Path, env: dict, stdin: str) -> tuple[int, str,
             if info["id"] not in _words(data / "no_thumbnail.txt"):
                 (cwd / "thumbnail.webp").write_bytes(b"RIFF\x00\x00\x00\x00WEBPVP8 ")
             return 0, "", ""
+        if not _offers(info["formats"], args[args.index("-f") + 1]):
+            return 1, "", f"ERROR: [youtube] {info['id']}: Requested format is not available\n"
         if time.time() - info["epoch"] > 6 * 3600 or info["id"] in _words(data / "no_copy.txt"):
             (cwd / "copy.mp4.part").write_bytes(b"half")
             return 1, "", "ERROR: unable to download video data: HTTP Error 403: Forbidden\n"
@@ -102,6 +104,12 @@ def _lines(events: list[dict]) -> str:
 
 def _text(path: Path) -> str:
     return path.read_text().strip() if path.exists() else ""
+
+
+def _offers(formats: list[dict], wanted: str) -> bool:
+    """Say whether any format is small enough, for filters like wv[height<=144]/wv[width<=144]."""
+    limits = re.findall(r"wv\[(height|width)<=(\d+)\]", wanted)
+    return any(f.get("vcodec", "none") != "none" and f[side] <= int(most) for f in formats for side, most in limits)
 
 
 def _words(path: Path) -> list[str]:

@@ -115,7 +115,7 @@ def fetch_captions(info: dict, folder: Path, browser: str | None = None) -> Path
 def download_copy(folder: Path, browser: str | None = None) -> Path:
     """Download the smallest silent copy. The caller must delete it."""
     _yt_dlp(
-        ["-q", "--load-info-json", "info.json", "-f", "wv[height<=144]", "-o", "copy.%(ext)s"],
+        ["-q", "--load-info-json", "info.json", "-f", "wv[height<=144]/wv[width<=144]", "-o", "copy.%(ext)s"],
         timeout=240, browser=browser, cwd=folder,
     )
     found = [p for p in folder.glob("copy.*") if p.suffix != ".part"]

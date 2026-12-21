@@ -136,6 +136,12 @@ class Fetching(unittest.TestCase):
         with mock.patch("urllib.request.urlopen", side_effect=OSError("CERTIFICATE_VERIFY_FAILED")):
             self.assertEqual(len(fetch_preview_images(info, self.folder)[0]), 5)
 
+    def test_upright_videos_are_copied_too(self):
+        upright = {"format_id": "602", "width": 144, "height": 256, "vcodec": "vp09", "acodec": "none"}
+        self.world.info("vid1", formats=[upright])
+        fetch_info("vid1", self.folder)
+        self.assertEqual(download_copy(self.folder).name, "copy.mp4")
+
     def test_a_missing_thumbnail_is_explained(self):
         self.world.info("vid1")
         self.world.write("no_thumbnail.txt", "vid1")
