@@ -256,6 +256,7 @@ Small tests on one computer with a Claude subscription, on 2026-12-20. Label and
 | Are transcript and thumbnail labels stable? | Broad questions: 2 of 3 changed across 3 runs. Concrete questions: 4 of 6 identical across 5 runs, and the other 2 each flipped once |
 | Were the quotes real? | Yes, in all 3 runs checked, but in one the quote didn't clearly support the label |
 | Can Claude read the frame sheets? | Yes: 6 of 6 yes/no answers identical across 5 runs; 6 to 11 seconds, 8,800 tokens in |
+| Does everything fit in one request? | Yes: transcript, thumbnail, frame sheets and 26 questions took about 10 seconds and 18,400 tokens. 25 of 26 answers were identical across 3 runs, and every quote was real |
 | Can code count cuts in a tiny copy? | Yes: comparing frames a quarter-second apart caught all 9 scene changes I could see in the first minute; comparing neighboring frames missed 3 animated ones. Swapping one chart for another on the same background wasn't flagged, and I didn't count it as a scene change |
 | How heavy is the download? | About 2 MB for each of two videos; 18 to 30 seconds, including looking the video up. The slower runs were on a very busy computer |
 | Does the listing have enough to choose videos? | Yes for regular videos: 1,728 of 1,739 had views, all in date order. No views for Shorts |
@@ -263,7 +264,7 @@ Small tests on one computer with a Claude subscription, on 2026-12-20. Label and
 | Does the JavaScript helper work with MacPorts? | Yes, once it's installed for the same Python version as yt-dlp |
 | Can billing be identified without a request? | Yes, with `claude auth status` |
 
-Not tested: transcript, thumbnail and frame sheets all in one request; either install command from scratch; a full run of 60 or more, including whether YouTube slows or blocks that many downloads; hitting a usage limit; very long videos; and channels in other languages.
+Not tested: either install command from scratch; a full run of 60 or more, including whether YouTube slows or blocks that many downloads; hitting a usage limit; very long videos; and channels in other languages.
 
 ## Left to the builder
 
