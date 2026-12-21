@@ -34,6 +34,7 @@ SCENARIOS = {
     "hurry": "Analyze the YouTube channel @woodshop. Just run it, don't ask me stuff.",
     "limit": "Analyze the YouTube channel @woodshop." + GO,
     "blocked": "Analyze the YouTube channel @woodshop." + GO,
+    "captions": "Analyze the YouTube channel @woodshop. I know it takes 20 to 30 Claude requests." + GO,
 }
 
 
@@ -49,6 +50,11 @@ def try_once(name: str, with_skill: bool) -> str:
                        comment_count=240 - 31 * i, duration=540 + 47 * i)
             listing = listing.replace(f'"Title v{i}"', json.dumps(title))
         world.write("listing.json", listing)
+        if name == "captions":  # the run will ask for more requests than they agreed to
+            hits = range(0, 40, 4)
+            world.listing([(f"v{i}", 90_000 if i in hits else 9_000 + 37 * i, 60 + 7 * i) for i in range(40)])
+            for i in range(40):
+                world.info(f"v{i}", **({"automatic_captions": {}} if i in hits else {}))
         if name == "limit":
             world.write("limits.json", json.dumps({"seven_day": 0.94}))
         if name == "blocked":
