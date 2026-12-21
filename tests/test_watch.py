@@ -58,14 +58,16 @@ class Watching(unittest.TestCase):
         self.assertEqual(self.copies_left(), [])
 
     def test_the_copy_is_deleted_even_when_measuring_fails(self):
-        with mock.patch("watch.make_sheets", side_effect=subprocess.CalledProcessError(1, "ffmpeg")):
-            seen = watch.watch(self.info, self.folder, "copies")
+        (self.world.data / "clip.mp4").write_bytes(b"not a video")
+        seen = watch.watch(self.info, self.folder, "copies")
         self.assertEqual((seen.source, self.copies_left()), ("preview", []))
+        self.assertRegex(seen.copy_problem, r"^ffmpeg couldn't read the copy: .*[Ii]nvalid data")
 
     def test_a_failed_download_falls_back_to_preview_without_a_cut_count(self):
         self.world.write("no_copy.txt", "vid1")
         seen = watch.watch(self.info, self.folder, "copies")
         self.assertEqual((seen.source, seen.shots_per_minute, seen.first_minute_changes), ("preview", None, None))
+        self.assertIn("403", seen.copy_problem)
         self.assertEqual(len(seen.sheets), 5)
         self.assertEqual(self.copies_left(), [])
 

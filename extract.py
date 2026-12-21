@@ -113,11 +113,19 @@ def verify(
             at = find_quote(lines, given["quote"], question["window"], duration)
             answers[name] = UNKNOWN if at is None else {"answer": True, "at": at, "quote": given["quote"]}
         else:
-            exists = 1 <= given["sheet"] <= len(sheets) and 1 <= given["cell"] <= sheets[given["sheet"] - 1].frames
-            answers[name] = {"answer": True, "sheet": given["sheet"], "cell": given["cell"]} if exists else UNKNOWN
+            at = _frame_time(sheets, given["sheet"], given["cell"])
+            shown = at is not None and at < question.get("before", duration + 1)
+            answers[name] = {"answer": True, "sheet": given["sheet"], "cell": given["cell"]} if shown else UNKNOWN
         if answers[name] is UNKNOWN:
             failed.append(name)
     return answers, failed
+
+
+def _frame_time(sheets: list[Sheet], number: int, cell: int) -> float | None:
+    """Return when a frame is from, or None if there's no such frame."""
+    if not 1 <= number <= len(sheets) or not 1 <= cell <= sheets[number - 1].frames:
+        return None
+    return sheets[number - 1].start + (cell - 1) * sheets[number - 1].seconds
 
 
 def input_hash(checklist: dict, title: str, lines: list[Line], source: str) -> str:

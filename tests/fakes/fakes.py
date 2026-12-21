@@ -26,6 +26,8 @@ def yt_dlp(args: list[str], cwd: Path, env: dict, stdin: str) -> tuple[int, str,
         video = re.search(r"v=([\w-]+)", args[-1]).group(1)
         if video in _words(data / "fail.txt"):
             return 1, "", f"WARNING: trying again\nERROR: [youtube] {video}: Sign in to confirm you're not a bot\n"
+        if video in _words(data / "gone.txt"):
+            return 1, "", f"ERROR: [youtube] {video}: Private video. Sign in if you've been granted access to this video\n"
         info = json.loads((data / "info" / f"{video}.json").read_text())
         info["epoch"] = int(time.time())
         (cwd / "info.info.json").write_text(json.dumps(info))
@@ -35,7 +37,8 @@ def yt_dlp(args: list[str], cwd: Path, env: dict, stdin: str) -> tuple[int, str,
         if "--write-thumbnail" in args:
             language = args[args.index("--sub-langs") + 1]
             shutil.copy(data / "captions.vtt", cwd / f"captions.{language}.vtt")
-            (cwd / "thumbnail.webp").write_bytes(b"RIFF\x00\x00\x00\x00WEBPVP8 ")
+            if info["id"] not in _words(data / "no_thumbnail.txt"):
+                (cwd / "thumbnail.webp").write_bytes(b"RIFF\x00\x00\x00\x00WEBPVP8 ")
             return 0, "", ""
         if time.time() - info["epoch"] > 6 * 3600 or info["id"] in _words(data / "no_copy.txt"):
             (cwd / "copy.mp4.part").write_bytes(b"half")
@@ -71,7 +74,7 @@ def claude(args: list[str], cwd: Path, env: dict, stdin: str) -> tuple[int, str,
         events.append({"type": "rate_limit_event", "rate_limit_info": {"status": "allowed", "unifiedWindows": windows}})
     result = {"type": "result", "subtype": "success", "is_error": False, "api_error_status": None, "result": ""}
     fail_from = _text(data / "fail_from.txt")
-    if fail_from and number >= int(fail_from):
+    if (fail_from and number >= int(fail_from)) or str(number) in _words(data / "fail_only.txt"):
         failure = json.loads((data / "failure.json").read_text())
         events.append({**result, "is_error": True, **failure})
         return 1, _lines(events), ""

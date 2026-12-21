@@ -54,8 +54,7 @@ class StoringResults(unittest.TestCase):
         for video, shots, words, source in (("a", 6.0, 150.0, "copy"), ("b", None, None, "preview"), ("c", 10.0, 170.0, "copy")):
             index.save_measurements(self.db, video, INFO, Watched(source, shots, 3, []), words)
             index.set_state(self.db, video, "labeled")
-        index.set_group(self.db, "a", "strong")
-        index.set_group(self.db, "b", "weak")
+        index.set_groups(self.db, {"a": "strong", "b": "weak"})
         got = index.summary(self.db)
         self.assertEqual((got["shots_per_minute"], got["words_per_minute"], got["preview_only"]), (8.0, 160.0, 1))
         self.assertEqual(got["groups"], {"strong": 1, "weak": 1})
@@ -63,6 +62,19 @@ class StoringResults(unittest.TestCase):
     def test_summary_of_a_fresh_scan_has_no_numbers_yet(self):
         got = index.summary(self.db)
         self.assertEqual((got["views"], got["states"], got["shots_per_minute"]), (100, {}, None))
+
+    def test_scanning_again_keeps_the_groups_of_a_finished_run(self):
+        index.set_groups(self.db, {"a": "strong", "b": "weak"})
+        index.save_scan(self.db, channel(views=250), PLAN)
+        index.set_state(self.db, "a", "labeled")
+        self.assertEqual(index.summary(self.db)["groups"], {"strong": 1})
+
+    def test_choosing_again_replaces_the_old_groups(self):
+        index.set_groups(self.db, {"a": "strong", "b": "weak"})
+        index.set_groups(self.db, {"c": "recent"})
+        for video in "abc":
+            index.set_state(self.db, video, "labeled")
+        self.assertEqual(index.summary(self.db)["groups"], {"recent": 1})
 
     def test_failures_keep_their_reason(self):
         index.set_state(self.db, "b", "failed", "Private video")

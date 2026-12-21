@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import time
 import unittest
+from unittest import mock
 
 from acquire import (
     FetchError, channel_videos_url, download_copy, fetch_captions, fetch_info, fetch_preview_images, list_channel,
@@ -21,6 +22,9 @@ class ChannelLinks(unittest.TestCase):
             "https://m.youtube.com/channel/UC123/featured": "https://www.youtube.com/channel/UC123/videos",
             "https://www.youtube.com/c/name": "https://www.youtube.com/c/name/videos",
             "https://www.youtube.com/user/name": "https://www.youtube.com/user/name/videos",
+            "@YouTubeCreators": "https://www.youtube.com/@YouTubeCreators/videos",
+            "MyYoutubeChannel": "https://www.youtube.com/@MyYoutubeChannel/videos",
+            "UCBJycsmduvYEL83R_U4JriQ": "https://www.youtube.com/channel/UCBJycsmduvYEL83R_U4JriQ/videos",
         }.items():
             with self.subTest(given):
                 self.assertEqual(channel_videos_url(given), want)
@@ -31,7 +35,7 @@ class ChannelLinks(unittest.TestCase):
                 channel_videos_url(given)
 
     def test_other_links_are_refused(self):
-        for given in ("https://example.com/@x", "https://www.youtube.com/playlist?list=PL1", "", "two words"):
+        for given in ("https://example.com/@x", "youtube.com", "https://www.youtube.com/playlist?list=PL1", "", "two words"):
             with self.subTest(given), self.assertRaises(ValueError):
                 channel_videos_url(given)
 
@@ -123,6 +127,17 @@ class Fetching(unittest.TestCase):
         self.assertEqual((seconds, columns, rows), (5.0, 5, 5))
         self.assertEqual([p.read_text() for p, _ in images], ["0", "2", "5", "7", "10", "12", "15", "17"])
         self.assertEqual([start for _, start in images][:3], [0.0, 250.0, 625.0])
+
+    def test_preview_images_do_not_depend_on_pythons_web_certificates(self):
+        info = self.world.info("vid1")
+        with mock.patch("urllib.request.urlopen", side_effect=OSError("CERTIFICATE_VERIFY_FAILED")):
+            self.assertEqual(len(fetch_preview_images(info, self.folder)[0]), 5)
+
+    def test_a_missing_thumbnail_is_explained(self):
+        self.world.info("vid1")
+        self.world.write("no_thumbnail.txt", "vid1")
+        with self.assertRaisesRegex(FetchError, "thumbnail"):
+            fetch_captions(fetch_info("vid1", self.folder), self.folder)
 
     def test_video_without_preview_images_is_reported(self):
         with self.assertRaisesRegex(FetchError, "preview"):

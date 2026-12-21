@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import unittest
 from unittest import mock
 
@@ -83,6 +84,12 @@ class Checking(unittest.TestCase):
         got = self.check(missing=["claude"])
         self.assertEqual((got["ok"], got["accounts"], len(got["problems"])), (False, [], 1))
         self.assertIn("Claude Code", got["problems"][0]["what"])
+
+    def test_a_tool_that_hangs_is_reported_without_crashing(self):
+        with mock.patch("subprocess.run", side_effect=subprocess.TimeoutExpired("claude", 60)):
+            got = self.check()
+        self.assertEqual((got["ok"], got["accounts"]), (False, []))
+        self.assertIn("too long", got["problems"][0]["what"])
 
     def test_the_macports_helper_fix_matches_ytdlps_own_python(self):
         self.world.write("yt-dlp-debug.txt", NO_HELPER)

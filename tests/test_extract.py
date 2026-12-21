@@ -18,8 +18,8 @@ class Labeling(unittest.TestCase):
         self.addCleanup(self.world.__exit__)
         self.picture = self.world.root / "p.webp"
         self.picture.write_bytes(b"RIFF1234WEBPVP8 ")
-        self.sheets = [Sheet(self.picture, "one frame every 1 second from 0:00, 8 per row", 60),
-                       Sheet(self.picture, "one frame every 10 seconds from 0:00, 9 per row", 12)]
+        self.sheets = [Sheet(self.picture, "one frame every 1 second from 0:00, 8 per row", 60, 0, 1),
+                       Sheet(self.picture, "one frame every 10 seconds from 0:00, 9 per row", 12, 0, 10)]
         self.checklist = load_checklist()
 
     def label(self, repeats=None, **changes):
@@ -73,6 +73,14 @@ class Labeling(unittest.TestCase):
                          shows_closeups={"answer": True, "sheet": 3, "cell": 1})
         self.assertEqual((got["shows_host"]["answer"], got["shows_charts"]["answer"], got["shows_closeups"]["answer"]),
                          (True, None, None))
+
+    def test_a_frame_from_the_wrong_moment_does_not_count(self):
+        def opens_on_camera(sheet, cell):
+            return self.label(host_opens_on_camera={"answer": True, "sheet": sheet, "cell": cell})["host_opens_on_camera"]["answer"]
+        self.assertEqual(opens_on_camera(1, 10), True)  # 0:09
+        self.assertIsNone(opens_on_camera(1, 11))  # 0:10, too late for "within the first 10 seconds"
+        self.assertIsNone(opens_on_camera(2, 5))  # 0:40
+        self.assertIsNone(self.label(text_added_early={"answer": True, "sheet": 2, "cell": 7})["text_added_early"]["answer"])  # 1:00
 
     def test_repeats_stop_when_the_run_has_used_them_up(self):
         budget = RepeatBudget(1)

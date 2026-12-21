@@ -6,7 +6,6 @@ import json
 import re
 import subprocess
 import time
-import urllib.request
 from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import urlparse
@@ -33,7 +32,10 @@ class Channel(NamedTuple):
 def channel_videos_url(text: str) -> str:
     """Turn any common way of naming a channel into the address of its regular videos."""
     text = text.strip()
-    if re.fullmatch(r"@?[\w.\-·]+", text) and "youtu" not in text.lower():
+    if re.fullmatch(r"UC[\w-]{22}", text):
+        return f"https://www.youtube.com/channel/{text}/videos"
+    is_site = re.search(r"(^|\.)(youtube\.com|youtu\.be)$", text.lower())
+    if re.fullmatch(r"@?[\w.\-·]+", text) and not is_site:
         return f"https://www.youtube.com/@{text.lstrip('@')}/videos"
     parts = urlparse(text if "://" in text else f"https://{text}")
     host = (parts.hostname or "").lower()
@@ -102,6 +104,8 @@ def fetch_captions(info: dict, folder: Path, browser: str | None = None) -> Path
     )
     if not captions.exists():
         raise FetchError("YouTube listed captions for this video but didn't return them")
+    if not list(folder.glob("thumbnail.*")):
+        raise FetchError("YouTube didn't return this video's thumbnail")
     return captions
 
 
@@ -130,11 +134,14 @@ def fetch_preview_images(info: dict, folder: Path) -> tuple[list[tuple[Path, flo
     folder.mkdir(parents=True, exist_ok=True)
     for i in (k * len(fragments) // count for k in range(count)):
         path = folder / f"preview{i}.webp"
-        try:
-            with urllib.request.urlopen(fragments[i]["url"], timeout=60) as reply:
-                path.write_bytes(reply.read())
-        except OSError as error:
-            raise FetchError(f"YouTube didn't return the preview images: {error}") from error
+        # curl, because some Python installs can't check web certificates.
+        done = subprocess.run(
+            ["curl", "--fail", "--silent", "--show-error", "--location", "--max-time", "60",
+             "--output", str(path), fragments[i]["url"]],
+            stdin=subprocess.DEVNULL, start_new_session=True, capture_output=True, encoding="utf-8", errors="replace",
+        )
+        if done.returncode:
+            raise FetchError(f"YouTube didn't return the preview images: {done.stderr.strip()}")
         images.append((path, i * columns * rows * seconds))
     return images, seconds, columns, rows
 

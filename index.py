@@ -43,7 +43,7 @@ def save_scan(conn: sqlite3.Connection, channel: Channel, plan: Plan) -> None:
             "INSERT OR REPLACE INTO channel VALUES (1, ?, ?, ?, ?)",
             (channel.id, channel.handle, channel.name, json.dumps(plan._asdict())),
         )
-        conn.execute("UPDATE videos SET position = NULL, group_name = NULL")
+        conn.execute("UPDATE videos SET position = NULL")
         conn.executemany(
             "INSERT INTO videos (id, title, position, listed_views, age_days, duration) VALUES (?, ?, ?, ?, ?, ?) "
             "ON CONFLICT (id) DO UPDATE SET title = excluded.title, position = excluded.position, "
@@ -64,15 +64,16 @@ def load_scan(conn: sqlite3.Connection) -> tuple[Channel, Plan] | None:
 
 
 def set_state(conn: sqlite3.Connection, video_id: str, state: str, detail: str = "") -> None:
-    """State is fetched, no_captions, too_new, failed or labeled."""
+    """State is fetched, no_captions, too_new, unavailable, failed or labeled."""
     with conn:
         conn.execute("UPDATE videos SET state = ?, detail = ? WHERE id = ?", (state, detail, video_id))
 
 
-def set_group(conn: sqlite3.Connection, video_id: str, group: str) -> None:
-    """Group is strong, weak or recent."""
+def set_groups(conn: sqlite3.Connection, groups: dict[str, str]) -> None:
+    """Replace every video's group. Groups are strong, weak or recent."""
     with conn:
-        conn.execute("UPDATE videos SET group_name = ? WHERE id = ?", (group, video_id))
+        conn.execute("UPDATE videos SET group_name = NULL")
+        conn.executemany("UPDATE videos SET group_name = ? WHERE id = ?", [(g, video) for video, g in groups.items()])
 
 
 def save_measurements(
@@ -100,12 +101,12 @@ def has_label(conn: sqlite3.Connection, video_id: str, input_hash: str) -> bool:
     return found.fetchone() is not None
 
 
-def labeled_ids(conn: sqlite3.Connection) -> set[str]:
-    return ids_in_state(conn, "labeled")
-
-
 def ids_in_state(conn: sqlite3.Connection, state: str) -> set[str]:
     return {row[0] for row in conn.execute("SELECT id FROM videos WHERE state = ?", (state,))}
+
+
+def ids_with_cut_counts(conn: sqlite3.Connection) -> set[str]:
+    return {row[0] for row in conn.execute("SELECT id FROM videos WHERE shots_per_minute IS NOT NULL")}
 
 
 def summary(conn: sqlite3.Connection) -> dict:
@@ -126,5 +127,5 @@ def summary(conn: sqlite3.Connection) -> dict:
         "shots_per_minute": middle("shots_per_minute", labeled),
         "words_per_minute": middle("words_per_minute", labeled),
         "preview_only": counts("frames_source", labeled).get("preview", 0),
-        "failures": conn.execute("SELECT title, detail FROM videos WHERE state = 'failed' ORDER BY position").fetchall(),
+        "failures": conn.execute("SELECT title, detail FROM videos WHERE state IN ('failed', 'unavailable') ORDER BY position").fetchall(),
     }

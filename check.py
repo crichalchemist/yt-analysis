@@ -18,18 +18,22 @@ def check() -> dict:
         {"what": f"{name} isn't installed", "fix": _install(name, paths)}
         for name in ("yt-dlp", "ffmpeg") if not paths[name]
     ]
-    if paths["yt-dlp"] and not _helper_works():
-        problems.append({
-            "what": "yt-dlp can't use its JavaScript helper, so some YouTube videos won't download",
-            "fix": _helper_fix(paths["yt-dlp"]),
-        })
     usable = []
-    if paths["claude"]:
-        usable = accounts()
-        if not usable:
-            problems.append({"what": "Claude Code isn't signed in", "fix": "claude auth login"})
-    else:
-        problems.append({"what": "Claude Code isn't installed", "fix": f"Install it from {CLAUDE_GUIDE}"})
+    try:
+        if paths["yt-dlp"] and not _helper_works():
+            problems.append({
+                "what": "yt-dlp can't use its JavaScript helper, so some YouTube videos won't download",
+                "fix": _helper_fix(paths["yt-dlp"]),
+            })
+        if not paths["claude"]:
+            problems.append({"what": "Claude Code isn't installed", "fix": f"Install it from {CLAUDE_GUIDE}"})
+        else:
+            usable = accounts()
+            if not usable:
+                problems.append({"what": "Claude Code isn't signed in", "fix": "claude auth login"})
+    except subprocess.TimeoutExpired as slow:
+        name = slow.cmd if isinstance(slow.cmd, str) else slow.cmd[0]
+        problems.append({"what": f"{name} took too long to answer", "fix": "Try again when the computer is less busy"})
     return {"ok": not problems, "problems": problems, "accounts": usable}
 
 

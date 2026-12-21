@@ -21,6 +21,8 @@ class Sheet(NamedTuple):
     path: Path
     label: str  # what Claude is told about the sheet
     frames: int
+    start: float  # when the first frame is from
+    seconds: float  # between frames
 
 
 class Watched(NamedTuple):
@@ -28,26 +30,29 @@ class Watched(NamedTuple):
     shots_per_minute: float | None
     first_minute_changes: int | None
     sheets: list[Sheet]
+    copy_problem: str = ""  # why there's no copy, when one was asked for
 
 
 def watch(info: dict, folder: Path, frames: str, browser: str | None = None) -> Watched:
     """Watch a temporary copy, or YouTube's preview images if the person chose them or the copy fails."""
+    problem = ""
     if frames == "copies":
         try:
             return _watch_copy(download_copy(folder, browser), folder, info["duration"])
-        except (FetchError, subprocess.SubprocessError):
-            pass  # the source says "preview", and the summary counts it
+        except (FetchError, subprocess.SubprocessError) as error:
+            problem = str(error)
         finally:
             delete_copies(folder)
     images, seconds, columns, rows = fetch_preview_images(info, folder)
     sheets = []
     for path, start in images:
         left = max(1, math.ceil((info["duration"] - start) / seconds))
-        sheets.append(Sheet(path, _label(seconds, start, columns), min(columns * rows, left)))
-    return Watched("preview", None, None, sheets)
+        sheets.append(Sheet(path, _label(seconds, start, columns), min(columns * rows, left), start, seconds))
+    return Watched("preview", None, None, sheets, problem)
 
 
 def _watch_copy(video: Path, folder: Path, duration: float) -> Watched:
+    video = video.resolve()  # ffmpeg runs inside the video's folder, where a relative path would point elsewhere
     changes = scene_changes(video)
     return Watched(
         "copy",
@@ -75,7 +80,7 @@ def make_sheets(video: Path, folder: Path, duration: float) -> list[Sheet]:
         ["-y", "-t", str(OPENING_SECONDS), "-i", str(video), "-vf", "fps=1:round=up,tile=8x8:padding=4",
          "-frames:v", "1", "-q:v", "3", "opening.jpg"], cwd=folder,
     )
-    sheets = [Sheet(folder / "opening.jpg", _label(1, 0, 8), min(OPENING_SECONDS, math.ceil(duration)))]
+    sheets = [Sheet(folder / "opening.jpg", _label(1, 0, 8), min(OPENING_SECONDS, math.ceil(duration)), 0, 1)]
     plan = whole_video_sheets(duration)
     _ffmpeg(
         ["-y", "-i", str(video),
@@ -83,7 +88,7 @@ def make_sheets(video: Path, folder: Path, duration: float) -> list[Sheet]:
          "-frames:v", str(len(plan)), "-q:v", "3", "whole%d.jpg"], cwd=folder,
     )
     for number, (step, start, frames) in enumerate(plan, 1):
-        sheets.append(Sheet(folder / f"whole{number}.jpg", _label(step, start, WHOLE_COLUMNS), frames))
+        sheets.append(Sheet(folder / f"whole{number}.jpg", _label(step, start, WHOLE_COLUMNS), frames, start, step))
     return sheets
 
 
@@ -111,7 +116,10 @@ def _label(seconds: float, start: float, columns: int) -> str:
 
 def _ffmpeg(args: list[str], cwd: Path | None = None) -> str:
     done = subprocess.run(
-        ["ffmpeg", "-nostdin", "-v", "error"] + args, cwd=cwd, check=True, timeout=300,
+        ["ffmpeg", "-nostdin", "-v", "error"] + args, cwd=cwd, timeout=300,
         capture_output=True, encoding="utf-8", errors="replace", start_new_session=True,
     )
+    if done.returncode:
+        reason = (done.stderr.strip().splitlines() or [f"code {done.returncode}"])[-1]
+        raise FetchError(f"ffmpeg couldn't read the copy: {reason}")
     return done.stdout

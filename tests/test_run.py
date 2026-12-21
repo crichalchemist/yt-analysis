@@ -12,6 +12,7 @@ import sys
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import index
 import main
@@ -66,6 +67,10 @@ class RunCase(unittest.TestCase):
     def requests(self):
         return self.world.calls("claude")
 
+    def youtube_calls(self):
+        """Count yt-dlp calls, except the setup check, which contacts nobody."""
+        return len([call for call in self.world.calls("yt-dlp") if "-v" not in call["args"]])
+
 
 class Scanning(RunCase):
     def test_scan_bills_nothing_and_downloads_no_video(self):
@@ -98,6 +103,21 @@ class Scanning(RunCase):
         code, printed = self.main("scan", "@woodshop", "--out", self.out)
         self.assertEqual(code, 0)
         self.assertIn("Nothing left to label", printed)
+
+    def test_scan_counts_labels_that_no_longer_fit(self):
+        self.scan(4)
+        self.run_()
+        listing = (self.world.data / "listing.json").read_text()
+        self.world.write("listing.json", listing.replace("Title v0", "A better title").replace("Title v2", "Another one"))
+        printed = self.main("scan", "@woodshop", "--out", self.out)[1]
+        self.assertIn("2 to 12", printed)
+        self.assertIn("your Claude Max plan", printed)
+        self.run_()
+        self.assertEqual(len(self.requests()), 4 + 2)
+
+    def test_ctrl_c_while_scanning_ends_quietly(self):
+        with mock.patch("main.list_channel", side_effect=KeyboardInterrupt):
+            self.assertEqual(self.main("scan", "@woodshop", "--out", self.out)[0], 1)
 
 
 class Running(RunCase):
@@ -137,10 +157,10 @@ class Running(RunCase):
     def test_finished_labels_are_never_paid_for_twice(self):
         self.scan()
         self.run_()
-        before = len(self.world.calls("yt-dlp"))
+        before = self.youtube_calls()
         code, _ = self.run_()
         self.assertEqual((code, len(self.requests())), (0, 20))
-        self.assertEqual(len(self.world.calls("yt-dlp")), before)
+        self.assertEqual(self.youtube_calls(), before)
 
     def test_interrupted_run_finishes_only_the_rest(self):
         self.scan()
@@ -173,20 +193,33 @@ class Running(RunCase):
         sources = self.db().execute("SELECT frames_source, COUNT(*) FROM videos WHERE state = 'labeled' GROUP BY 1")
         self.assertEqual(sources.fetchall(), [("copy", 20)])
 
-    def test_choosing_copies_after_preview_adds_the_cut_counts(self):
+    def test_choosing_copies_after_preview_adds_cut_counts_without_paying_again(self):
         self.scan(4)
         self.run_(frames="preview")
         self.assertIsNone(index.summary(self.db())["shots_per_minute"])
-        self.run_(frames="copies")
-        self.assertEqual(index.summary(self.db())["preview_only"], 0)
+        self.assertIn("Nothing left to label", self.main("scan", "@woodshop", "--out", self.out)[1])
+        self.assertEqual(self.run_(frames="copies")[0], 0)
+        self.assertEqual((index.summary(self.db())["preview_only"], len(self.requests())), (0, 4))
 
-    def test_a_download_that_keeps_failing_is_not_paid_for_again(self):
+    def test_one_failed_download_is_explained_and_never_paid_for_twice(self):
         self.scan(4)
-        self.world.write("no_copy.txt", "v0 v1 v2 v3")
-        self.run_()
+        self.world.write("no_copy.txt", "v1")
         code, printed = self.run_()
         self.assertEqual((code, len(self.requests())), (0, 4))
-        self.assertIn("4 without cut counts", printed)
+        self.assertIn("403", printed)
+        self.assertIn("1 without cut counts", printed)
+        self.assertEqual(self.run_()[0], 0)
+        self.assertEqual(len(self.requests()), 4)
+
+    def test_blocked_downloads_stop_before_anything_is_billed(self):
+        for count in (40, 2):
+            with self.subTest(videos=count):
+                self.scan(count)
+                self.world.write("no_copy.txt", " ".join(f"v{i}" for i in range(40)))
+                code, printed = self.run_()
+                self.assertEqual((code, self.requests()), (1, []))
+                for told in ("403", "--frames preview", "python3"):
+                    self.assertIn(told, printed)
 
     def test_one_bad_video_does_not_stop_the_run(self):
         self.scan()
@@ -233,14 +266,42 @@ class Running(RunCase):
         self.assertEqual(index.summary(self.db())["states"], {"labeled": 20, "too_new": 1})
         self.assertNotIn(fresh, self.labels())
 
-    def test_too_few_captions_switches_to_habits(self):
+    def test_too_few_captions_asks_again_before_switching_to_habits(self):
         self.scan()
         for silent in self.plan().strong[:5]:
             self.world.info(silent, automatic_captions={})
         code, printed = self.run_()
-        self.assertEqual((code, self.plan().mode), (0, "habits"))
+        self.assertEqual((code, self.requests(), self.plan().mode), (3, [], "habits"))
+        self.assertIn("30 to 40", printed)  # more than the 20 to 30 they agreed to
+        code, printed = self.run_()
+        self.assertEqual(code, 0, printed)
         self.assertEqual(index.summary(self.db())["groups"], {"recent": 30})
-        self.assertIn("compare", printed)
+
+    def test_passing_failures_do_not_turn_a_comparison_into_habits(self):
+        self.scan()
+        self.world.write("fail.txt", " ".join(self.plan().strong[:8:2]))
+        code, printed = self.run_()
+        self.assertEqual((code, self.requests(), self.plan().mode), (1, [], "compare"))
+        self.assertIn("not a bot", printed)
+        self.assertNotIn("captions", printed)
+        (self.world.data / "fail.txt").unlink()
+        self.assertEqual(self.run_()[0], 0)
+        self.assertEqual(index.summary(self.db())["groups"], {"strong": 10, "weak": 10})
+
+    def test_three_private_videos_together_do_not_block_the_channel(self):
+        self.scan()
+        self.world.write("gone.txt", " ".join(self.plan().strong[:3]))
+        code, printed = self.run_()
+        got = index.summary(self.db())
+        self.assertEqual((code, got["groups"], got["states"]["unavailable"]), (0, {"strong": 10, "weak": 10}, 3))
+        self.assertIn("3 unavailable", printed)
+
+    def test_videos_that_failed_before_are_tried_last(self):
+        self.scan()
+        self.world.write("fail.txt", " ".join(self.plan().strong[:3]))
+        self.assertEqual(self.run_()[0], 1)
+        self.assertEqual(self.run_()[0], 0)
+        self.assertEqual(index.summary(self.db())["groups"], {"strong": 10, "weak": 10})
 
     def test_channel_without_any_captions_is_explained(self):
         self.scan(3)
@@ -250,6 +311,22 @@ class Running(RunCase):
         self.assertEqual((code, self.requests()), (1, []))
         self.assertIn("captions", printed)
 
+    def test_tiny_channel_that_is_blocked_hears_the_real_reason(self):
+        self.scan(2)
+        self.world.write("fail.txt", "v0 v1")
+        code, printed = self.run_()
+        self.assertEqual(code, 1)
+        self.assertIn("not a bot", printed)
+        self.assertNotIn("need captions", printed)
+
+    def test_a_run_that_labels_nothing_is_not_a_success(self):
+        self.scan(2)
+        self.world.write("fail_from.txt", "1")
+        self.world.write("failure.json", json.dumps({"api_error_status": 500, "result": "Server trouble"}))
+        code, printed = self.run_()
+        self.assertEqual(code, 1)
+        self.assertIn("Server trouble", printed)
+
     def test_nearly_used_up_plan_pauses_after_one_label(self):
         self.scan()
         self.world.write("limits.json", json.dumps({"seven_day": 0.93}))
@@ -258,6 +335,23 @@ class Running(RunCase):
         self.assertIn("93%", printed)
         self.assertEqual(self.run_("--past-limit-warning")[0], 0)
         self.assertEqual(len(self.requests()), 20)
+
+    def test_the_limit_is_checked_even_if_the_first_request_fails(self):
+        self.scan()
+        self.world.write("limits.json", json.dumps({"seven_day": 0.97}))
+        self.world.write("fail_only.txt", "1")
+        self.world.write("failure.json", json.dumps({"api_error_status": 500, "result": "Server trouble"}))
+        self.assertEqual((self.run_()[0], len(self.requests())), (3, 2))
+
+    def test_missing_tools_are_explained_before_anything_is_downloaded(self):
+        self.scan()
+        before = self.youtube_calls()
+        broken = {"ok": False, "problems": [{"what": "ffmpeg isn't installed", "fix": "brew install ffmpeg"}],
+                  "accounts": [{"billing": "subscription", "name": "your plan"}]}
+        with mock.patch("check.check", return_value=broken):
+            code, printed = self.run_()
+        self.assertEqual((code, self.youtube_calls()), (1, before))
+        self.assertIn("brew install ffmpeg", printed)
 
     def test_no_video_copies_remain_after_success_or_failure(self):
         self.scan()
@@ -294,32 +388,69 @@ class RunningAsAProgram(RunCase):
         self.assertEqual((done.returncode, done.stderr), (0, ""))
         done = REAL_RUN(self.command("run", "yt-analysis/woodshop", "--billing", "subscription", "--frames", "copies"),
                         cwd=elsewhere, capture_output=True, text=True)
-        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        self.assertEqual((done.returncode, done.stderr), (0, ""), done.stdout)
         self.folder = elsewhere / "yt-analysis" / "woodshop"
         self.assertEqual(sorted(self.labels()), ["v0", "v1"])
+        self.assertEqual(index.summary(self.db())["shots_per_minute"], 0.3)  # measured, not from preview images
 
-    def interrupt_after(self, requests, videos=9):
+    def start(self, videos=9, frames="preview"):
         self.channel(videos)
         self.world.write("claude_seconds.txt", "2")
         REAL_RUN(self.command("scan", "@woodshop", "--out", self.out), check=True, capture_output=True)
-        running = subprocess.Popen(
-            self.command("run", self.folder, "--billing", "subscription", "--frames", "preview"),
+        return subprocess.Popen(
+            self.command("run", self.folder, "--billing", "subscription", "--frames", frames),
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
         )
+
+    def wait_for(self, requests, running):
         while len(self.requests()) < requests and running.poll() is None:
             time.sleep(0.05)
-        os.killpg(running.pid, signal.SIGINT)
+
+    def assert_nothing_paid_was_lost(self, videos=9):
+        self.assertEqual(len(self.labels()), len(self.requests()))
+        self.assertLess(len(self.labels()), videos)
+
+    def interrupt_after(self, requests, presses=1):
+        running = self.start()
+        self.wait_for(requests, running)
+        for _ in range(presses):
+            os.killpg(running.pid, signal.SIGINT)
+            time.sleep(0.3)
         printed, errors = running.communicate(timeout=40)
         self.assertEqual((running.returncode, errors), (1, ""))
         self.assertIn("python3", printed)
-        self.assertEqual(len(self.labels()), len(self.requests()))
-        self.assertLess(len(self.labels()), videos)
+        self.assert_nothing_paid_was_lost()
 
     def test_ctrl_c_saves_the_requests_already_in_progress(self):
         self.interrupt_after(requests=4)
 
     def test_ctrl_c_during_the_first_video_still_saves_it(self):
         self.interrupt_after(requests=1)
+
+    def test_pressing_ctrl_c_again_does_not_lose_paid_labels(self):
+        self.interrupt_after(requests=4, presses=3)
+
+    def test_closing_the_terminal_saves_the_requests_already_in_progress(self):
+        make_clip(self.world.data / "clip.mp4")
+        running = self.start(frames="copies")
+        self.wait_for(4, running)
+        running.stdout.close()
+        running.stderr.close()
+        os.killpg(running.pid, signal.SIGHUP)
+        running.wait(timeout=40)
+        self.assert_nothing_paid_was_lost()
+        self.assertEqual(list(self.folder.rglob("copy.*")), [])
+
+    def test_a_second_run_on_the_same_channel_is_refused(self):
+        running = self.start(videos=4)
+        self.wait_for(1, running)
+        for again in (["run", self.folder, "--billing", "subscription", "--frames", "preview"],
+                      ["scan", "@woodshop", "--out", self.out]):
+            second = REAL_RUN(self.command(*again), capture_output=True, text=True)
+            self.assertEqual((second.returncode, second.stderr), (1, ""))
+            self.assertIn("already", second.stdout)
+        running.communicate(timeout=40)
+        self.assertEqual((running.returncode, len(self.requests())), (0, 4))
 
 
 if __name__ == "__main__":

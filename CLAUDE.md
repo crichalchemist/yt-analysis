@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```bash
-# All tests (about 20 seconds; needs ffmpeg). Use the stock Python: it's the oldest one supported.
+# All tests (about a minute; needs ffmpeg). Use the stock Python: it's the oldest one supported.
 /usr/bin/python3 -m unittest discover -s tests -t .
 
 # One file, one test
@@ -34,7 +34,7 @@ run:   acquire.fetch_info, fetch_captions → watch.watch → extract.label → 
 - `check.py` reports missing tools and which accounts could be billed.
 - `checklist.json` holds the 26 questions. Changing any wording makes every saved label out of date.
 - `skills/analyze/SKILL.md` tells Claude how to drive the commands.
-- Results go in `yt-analysis/<handle>/`: `channel.db` (SQLite) and `videos/<id>/`.
+- Results go in `yt-analysis/<handle>/`: `channel.db` (SQLite), `videos/<id>/`, and `in-use.lock`, which keeps two runs apart.
 
 The design is in `docs/superpowers/specs/`. It has three steps; only step 1 is built.
 
@@ -49,6 +49,10 @@ The design is in `docs/superpowers/specs/`. It has three steps; only step 1 is b
 - **Listing dates are rounded, to the year for older videos.** Compare videos by position, not date.
 - **ffmpeg's `fps` filter needs `round=up`.** Its default shows each frame up to half a step later than its label says.
 - **Video copies are always deleted**, in a `finally` block and again when a run starts.
+- **Stop signals only set a flag.** Raising from a signal handler can lose a label that's already paid for. `work_through` checks the flag, starts nothing new, and saves what's in progress.
+- **A failed copy is never billed straight away.** The video is set aside, and labeled from preview images only if other copies worked. Three failures in a row stop the run.
+- **`scan` and `run` must agree on what's already labeled.** Both use `saved_label`, because people approve the number `scan` prints.
+- **ffmpeg runs inside the video's folder**, so give it absolute input paths.
 - **Only the main thread uses the database.**
 - **Skill changes need a failing try first.** Run `tests/skill_scenarios.py` without the change, then with it.
 
