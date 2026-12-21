@@ -22,6 +22,8 @@ class ChannelLinks(unittest.TestCase):
             "https://m.youtube.com/channel/UC123/featured": "https://www.youtube.com/channel/UC123/videos",
             "https://www.youtube.com/c/name": "https://www.youtube.com/c/name/videos",
             "https://www.youtube.com/user/name": "https://www.youtube.com/user/name/videos",
+            "https://www.youtube.com/name": "https://www.youtube.com/name/videos",
+            "youtube.com/name/featured": "https://www.youtube.com/name/videos",
             "@YouTubeCreators": "https://www.youtube.com/@YouTubeCreators/videos",
             "MyYoutubeChannel": "https://www.youtube.com/@MyYoutubeChannel/videos",
             "UCBJycsmduvYEL83R_U4JriQ": "https://www.youtube.com/channel/UCBJycsmduvYEL83R_U4JriQ/videos",
@@ -35,7 +37,8 @@ class ChannelLinks(unittest.TestCase):
                 channel_videos_url(given)
 
     def test_other_links_are_refused(self):
-        for given in ("https://example.com/@x", "youtube.com", "https://www.youtube.com/playlist?list=PL1", "", "two words"):
+        for given in ("https://example.com/@x", "youtube.com", "youtube.com/feed/subscriptions", "youtube.com/hashtag/wood",
+                      "youtube.com/results?search_query=x", "https://www.youtube.com/playlist?list=PL1", "", "two words"):
             with self.subTest(given), self.assertRaises(ValueError):
                 channel_videos_url(given)
 

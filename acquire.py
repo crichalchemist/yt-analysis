@@ -16,6 +16,7 @@ from choose import Listed
 LISTING_LIMIT = 300  # only the newest 200 eligible videos are used
 INFO_GOOD_FOR = 3 * 3600  # links inside info.json expire after about 6 hours
 MOST_PREVIEW_IMAGES = 8
+NOT_CHANNELS = {"c", "channel", "clip", "embed", "feed", "gaming", "hashtag", "playlist", "post", "premium", "results", "user"}
 
 
 class FetchError(Exception):
@@ -47,6 +48,8 @@ def channel_videos_url(text: str) -> str:
             return f"https://www.youtube.com/{path[0]}/videos"
         if len(path) >= 2 and path[0] in ("channel", "c", "user"):
             return f"https://www.youtube.com/{path[0]}/{path[1]}/videos"
+        if path and path[0] not in NOT_CHANNELS:  # an older kind of link, such as youtube.com/name
+            return f"https://www.youtube.com/{path[0]}/videos"
     raise ValueError(f"I couldn't find a YouTube channel in {text!r}. Try its handle, such as @name.")
 
 
