@@ -1,0 +1,4 @@
+#!/usr/bin/python3
+from fakes import as_program, claude
+
+as_program(claude)

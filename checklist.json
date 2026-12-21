@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "formats": ["tutorial", "project_build", "review", "comparison", "list", "explainer", "news", "opinion", "story", "interview", "challenge", "performance", "other"],
+  "questions": [
+    {"id": "states_main_claim", "kind": "speech", "window": "first_minute", "ask": "Does the speaker state the video's main conclusion or result?"},
+    {"id": "promises_payoff", "kind": "speech", "window": "first_minute", "ask": "Does the speaker say what the viewer will see, learn or get by the end of the video?"},
+    {"id": "asks_viewer_question", "kind": "speech", "window": "first_minute", "ask": "Does the speaker ask the viewer a direct question?"},
+    {"id": "says_specific_number", "kind": "speech", "window": "first_minute", "ask": "Does the speaker say a specific price, measurement, count or score?"},
+    {"id": "names_viewer_problem", "kind": "speech", "window": "first_minute", "ask": "Does the speaker describe a problem or frustration the viewer may have?"},
+    {"id": "introduces_self", "kind": "speech", "window": "first_minute", "ask": "Does the speaker say their own name or the channel's name?"},
+    {"id": "tells_personal_story", "kind": "speech", "window": "whole", "ask": "Does the speaker tell something that happened to them personally?"},
+    {"id": "admits_downside", "kind": "speech", "window": "whole", "ask": "Does the speaker name a flaw, mistake or drawback in the thing they are showing or in their own work?"},
+    {"id": "names_alternative", "kind": "speech", "window": "whole", "ask": "Does the speaker compare the main subject with a named alternative?"},
+    {"id": "announces_numbered_parts", "kind": "speech", "window": "whole", "ask": "Does the speaker number the steps, parts or items out loud?"},
+    {"id": "asks_for_comments", "kind": "speech", "window": "whole", "ask": "Does the speaker ask viewers to leave a comment?"},
+    {"id": "asks_to_subscribe", "kind": "speech", "window": "whole", "ask": "Does the speaker ask viewers to subscribe or follow?"},
+    {"id": "reads_sponsor_message", "kind": "speech", "window": "whole", "ask": "Does the speaker read a sponsor message?"},
+    {"id": "points_to_other_video", "kind": "speech", "window": "whole", "ask": "Does the speaker point viewers to another video?"},
+    {"id": "restates_point_at_end", "kind": "speech", "window": "last_minute", "ask": "Does the speaker restate the video's main point?"},
+    {"id": "subject_visible_early", "kind": "frame", "window": "first_minute", "before": 30, "ask": "Is the video's main subject or finished result visible in the first 30 seconds?"},
+    {"id": "host_opens_on_camera", "kind": "frame", "window": "first_minute", "before": 10, "ask": "Is a person talking to the camera within the first 10 seconds?"},
+    {"id": "text_added_early", "kind": "frame", "window": "first_minute", "before": 60, "ask": "Did the editor add words on screen?"},
+    {"id": "shows_host", "kind": "frame", "window": "whole", "ask": "Is a person seen talking to the camera?"},
+    {"id": "shows_closeups", "kind": "frame", "window": "whole", "ask": "Are there close-up shots of an object or of hands working?"},
+    {"id": "shows_charts", "kind": "frame", "window": "whole", "ask": "Are charts, diagrams or tables shown?"},
+    {"id": "shows_screen_recording", "kind": "frame", "window": "whole", "ask": "Is a computer or phone screen shown filling most of the frame?"},
+    {"id": "changes_location", "kind": "frame", "window": "whole", "ask": "Is more than one filming location or background seen?"},
+    {"id": "thumbnail_has_face", "kind": "thumbnail", "window": "thumbnail", "ask": "Is a human face visible in the thumbnail?"},
+    {"id": "thumbnail_has_words", "kind": "thumbnail", "window": "thumbnail", "ask": "Did the creator add words to the thumbnail?"},
+    {"id": "thumbnail_shows_subject", "kind": "thumbnail", "window": "thumbnail", "ask": "Is the video's main subject visible in the thumbnail?"}
+  ]
+}
