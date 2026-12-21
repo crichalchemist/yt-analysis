@@ -43,6 +43,16 @@ def _run(command, **options):
     return subprocess.CompletedProcess(command, code, out, err)
 
 
+def answers(**changes) -> str:
+    """A full reply that says no to every question, except for the changes."""
+    checklist = json.loads((Path(__file__).parent.parent / "checklist.json").read_text())
+    no = {"speech": {"answer": False, "quote": ""}, "frame": {"answer": False, "sheet": 0, "cell": 0}, "thumbnail": False}
+    reply = {q["id"]: no[q["kind"]] for q in checklist["questions"]}
+    reply.update(core_message="Cheap shelves work", topic="woodworking", intended_viewer="beginners", format="tutorial")
+    reply.update(changes)
+    return json.dumps(reply)
+
+
 class FakeWorld:
     """Puts the fakes first on PATH and gives them files to answer from."""
 

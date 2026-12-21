@@ -74,7 +74,8 @@ def claude(args: list[str], cwd: Path, env: dict, stdin: str) -> tuple[int, str,
         failure = json.loads((data / "failure.json").read_text())
         events.append({**result, "is_error": True, **failure})
         return 1, _lines(events), ""
-    answers = data / "answers.json"
+    numbered = data / f"answers.{number}.json"
+    answers = numbered if numbered.exists() else data / "answers.json"
     if answers.exists():
         everything = json.loads(answers.read_text())
         result["structured_output"] = {name: everything[name] for name in schema["properties"]}
